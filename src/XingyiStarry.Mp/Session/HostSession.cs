@@ -345,6 +345,16 @@ internal sealed class HostSession : IDisposable
             if (seat.Defeated == defeated) continue;
             Room.SetDefeated(seat.PlayerIndex, defeated); changed = true;
         }
+        foreach (var team in players.Where(player => player.fraction != Fraction.NEUTRAL && player.fraction != Fraction.NONE)
+            .GroupBy(player => player.fraction))
+        {
+            var indices = team.Select(player => player.index).ToArray();
+            if (!Room.CompleteTeamDefeat((int)team.Key, indices)) continue;
+            changed = true;
+            var names = Room.Seats.Where(seat => indices.Contains(seat.PlayerIndex)).OrderBy(seat => seat.LobbySlotIndex)
+                .Select(seat => seat.ClientId.HasValue ? seat.DisplayName : "${ui_player}" + (seat.PlayerIndex + 1));
+            PublishSystem(SystemEventKind.None, "${notice_defeated_team_prefix}" + string.Join("${notice_team_member_separator}", names) + "${notice_defeated_team_suffix}");
+        }
         if (changed) BroadcastRoom();
     }
 
@@ -469,6 +479,8 @@ internal sealed class HostSession : IDisposable
         if (!MatchId.HasValue || !Room.MatchStarted) { reason = "${notice_match_has_not_started}"; return false; }
         var seat = Room.Seats.FirstOrDefault(value => value.SeatId == request.SeatId);
         if (seat is null || !seat.Connected || seat.ClientId != request.ClientId) { reason = "Client does not own the requested seat."; return false; }
+        if (seat.Defeated || Room.FindParticipant(request.ClientId)?.Admission != ParticipantAdmission.Player)
+        { reason = "${notice_player_has_already_been_defeated}"; return false; }
         if (seat.AiControlled) { reason = "${notice_seat_is_currently_controlled_by_ai}"; return false; }
         if (request.Command.Kind == CommandKind.Surrender) { reason = ""; return true; }
         if (seat.PlayerIndex != currentPlayerIndex) { reason = "${notice_it_is_not_this_seat_s_turn}"; return false; }

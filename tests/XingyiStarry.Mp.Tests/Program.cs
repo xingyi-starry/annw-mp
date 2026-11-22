@@ -51,9 +51,11 @@ internal static class Program
         Test("seatless ready becomes spectator", SeatlessReadyBecomesSpectator);
         Test("mid-match player or spectator admission", MidMatchAdmission);
         Test("room survives consecutive matches", LifecycleTests.ConsecutiveMatches);
+        Test("team defeat promotes players once and preserves next match seats", LifecycleTests.TeamDefeatSpectators);
         Test("saved room restores original defeated seats", LifecycleTests.SavedRoomReset);
         Test("client closes results independently and starts another match", LifecycleTests.ClientReturnsIndependently);
         Test("accepted spectator keeps admission before snapshot", LifecycleTests.AcceptedSpectatorWaitsForSnapshot);
+        Test("defeated client switches to spectator without reloading", LifecycleTests.ClientTeamDefeat);
         Test("spectator social permissions", SpectatorSocialPermissions);
         Test("mixed move target alignment", MixedMoveFilter);
         Test("move ownership rejection", MoveOwnershipRejection);
@@ -67,7 +69,7 @@ internal static class Program
             await TestAsync("C# to Go relay integration", () => RelayIntegration(relayEndpoint));
             await TestAsync("direct and relay host integration", () => MultiStackHostIntegration(relayEndpoint));
         }
-        Console.WriteLine($"PASS {passed}/{(string.IsNullOrWhiteSpace(relayEndpoint) ? 43 : 45)}"); return 0;
+        Console.WriteLine($"PASS {passed}/{(string.IsNullOrWhiteSpace(relayEndpoint) ? 45 : 47)}"); return 0;
     }
 
     private static void HostHandshakePassword()

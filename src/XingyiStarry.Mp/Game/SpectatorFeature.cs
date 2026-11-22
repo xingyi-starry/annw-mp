@@ -7,14 +7,21 @@ internal static class SpectatorFeature
 {
     private static GS_Battle? owner;
     private static FOWMap? omniscient;
+    private static GS_Battle? spectatorBattle;
 
     internal static void Tick(XingyiStarryMpPlugin plugin)
     {
-        if (!InputGate.MultiplayerActive || !plugin.IsSpectator || GS_Battle.self is null) return;
+        if (!InputGate.MultiplayerActive || !plugin.IsSpectator || GS_Battle.self is null) { spectatorBattle = null; return; }
         GS_Battle.self.last_human_player = null;
         GS_Battle.self.is_player_in_control = false;
         var mouse = SingletonMono<SS_ANNW_Game>.self?.mouse_input;
         if (mouse is not null) mouse.free_mode = true;
+        if (spectatorBattle != GS_Battle.self)
+        {
+            spectatorBattle = GS_Battle.self;
+            UX_Manager.self?.ClearUnitSelection();
+            BattleEventBus.self?.TriggerFOWDirty();
+        }
     }
 
     internal static FOWMap? GetOmniscient()
@@ -32,7 +39,7 @@ internal static class SpectatorFeature
         return omniscient;
     }
 
-    internal static void Reset() { owner = null; omniscient = null; }
+    internal static void Reset() { owner = null; omniscient = null; spectatorBattle = null; }
 }
 
 [HarmonyPatch(typeof(GS_Battle), "GetDisplayFOWMap")]

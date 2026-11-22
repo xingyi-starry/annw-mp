@@ -105,6 +105,8 @@ internal sealed class ClientSession : IDisposable
                         var room = ProtocolCodec.DecodeRoom(envelope.Payload);
                         var newlyStarted = room.MatchStarted && room.MatchId.HasValue && !hasSnapshotAnchor && !snapshotRequested;
                         Room = room;
+                        if (room.Participants.Find(value => value.ClientId == ClientId)?.Admission == ParticipantAdmission.Spectator)
+                            IsSpectator = true;
                         var ownsSeat = ClientId.HasValue && room.Seats.Exists(value => value.Connected && value.ClientId == ClientId.Value);
                         if (newlyStarted && welcomeMode == WelcomeMode.Lobby)
                         { matchId = room.MatchId; JoinedMatch = true; MatchEnded = false; IsSpectator = !ownsSeat; snapshotRequested = true; _ = RequestSnapshotAsync(); }

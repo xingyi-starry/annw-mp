@@ -27,6 +27,7 @@ internal sealed class RoomState
     public byte[] MapPreview { get; private set; } = Array.Empty<byte>();
     private string draftFingerprint = "";
     private readonly Dictionary<Guid, bool> initialDefeated = new Dictionary<Guid, bool>();
+    private readonly HashSet<int> defeatedTeams = new HashSet<int>();
 
     public RoomState(Guid? roomId = null, int maxParticipants = 4)
     {
@@ -155,6 +156,9 @@ internal sealed class RoomState
     {
         if (!CanStart) throw new InvalidOperationException("Not all participants and human seats are ready.");
         MatchStarted = true;
+        defeatedTeams.Clear();
+        foreach (var team in seats.GroupBy(seat => seat.Team).Where(team => team.All(seat => seat.Defeated)))
+            defeatedTeams.Add(team.Key);
         initialDefeated.Clear();
         foreach (var seat in seats) initialDefeated[seat.SeatId] = seat.Defeated;
         foreach (var participant in participants)
@@ -273,6 +277,20 @@ internal sealed class RoomState
     {
         var seat = seats.FirstOrDefault(s => s.PlayerIndex == playerIndex);
         if (seat is not null) seat.Defeated = defeated;
+    }
+
+    public bool CompleteTeamDefeat(int team, IReadOnlyCollection<int> playerIndices)
+    {
+        if (!MatchStarted || playerIndices.Count == 0 || defeatedTeams.Contains(team)) return false;
+        var members = seats.Where(seat => playerIndices.Contains(seat.PlayerIndex)).ToArray();
+        if (members.Length != playerIndices.Count || members.Any(seat => !seat.Defeated)) return false;
+        defeatedTeams.Add(team);
+        foreach (var participant in participants.Where(value => value.Admission == ParticipantAdmission.Player &&
+            members.Any(seat => seat.ClientId == value.ClientId)))
+            participant.Admission = ParticipantAdmission.Spectator;
+        // Keep seat ownership for reconnects and the next match in this room.
+        ParticipantRevision++;
+        return true;
     }
 
     private static void Release(SeatInfo seat)

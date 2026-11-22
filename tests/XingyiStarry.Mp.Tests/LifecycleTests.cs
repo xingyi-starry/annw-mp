@@ -10,6 +10,35 @@ namespace XingyiStarry.Mp.Tests;
 
 internal static class LifecycleTests
 {
+    public static void TeamDefeatSpectators()
+    {
+        var host = Guid.NewGuid(); var guest = Guid.NewGuid();
+        var room = new RoomState(); room.AddHost(host, "host");
+        Require(room.TryAddParticipant(guest, "guest", out _));
+        var human = new SeatInfo { SeatId = Guid.NewGuid(), LobbySlotIndex = 0, PlayerIndex = 0, OriginallyHuman = true };
+        var ally = new SeatInfo { SeatId = Guid.NewGuid(), LobbySlotIndex = 1, PlayerIndex = 1 };
+        var enemy = new SeatInfo { SeatId = Guid.NewGuid(), LobbySlotIndex = 2, PlayerIndex = 2, OriginallyHuman = true };
+        room.SyncDraft("map", "Map", 0, 0, 0, 30, false, Array.Empty<byte>(), "draft", new[] { human, ally, enemy });
+        Require(room.TryClaimSeat(host, "host", 0, out _, out _));
+        Require(room.TryClaimSeat(guest, "guest", 2, out _, out _));
+        room.SetReady(host, true); room.SetReady(guest, true); room.Start();
+        room.SetDefeated(0, true);
+        Require(!room.CompleteTeamDefeat(0, new[] { 0, 1 }));
+        Require(room.FindParticipant(host)!.Admission == ParticipantAdmission.Player);
+        room.SetDefeated(1, true);
+        var revision = room.ParticipantRevision;
+        Require(room.CompleteTeamDefeat(0, new[] { 0, 1 }));
+        Require(room.ParticipantRevision > revision);
+        Require(room.FindParticipant(host)!.Admission == ParticipantAdmission.Spectator);
+        Require(room.FindParticipant(guest)!.Admission == ParticipantAdmission.Player);
+        Require(human.ClientId == host && room.FindParticipant(host)!.SeatId == human.SeatId);
+        Require(!room.CompleteTeamDefeat(0, new[] { 0, 1 }));
+        room.ReturnToLobby(); room.SetReady(host, true); room.SetReady(guest, true); room.Start();
+        Require(room.FindParticipant(host)!.Admission == ParticipantAdmission.Player);
+        room.SetDefeated(0, true); room.SetDefeated(1, true);
+        Require(room.CompleteTeamDefeat(0, new[] { 0, 1 }));
+    }
+
     public static void ConsecutiveMatches()
     {
         var host = Guid.NewGuid(); var guest = Guid.NewGuid(); var spectator = Guid.NewGuid();
@@ -99,6 +128,26 @@ internal static class LifecycleTests
         transport.Add(Messages.JoinMatchAccepted(ProtocolCodec.EncodeJoinMatchAccepted(new JoinMatchAccepted { Spectator = true })));
         transport.Add(Messages.RoomState(room));
         Pump(client); Require(client.JoinedMatch && client.IsSpectator && client.SnapshotRequested);
+    }
+
+    public static void ClientTeamDefeat()
+    {
+        var transport = new FakeClientTransport(); using var client = new ClientSession(transport);
+        var id = Guid.NewGuid(); var roomId = Guid.NewGuid(); var matchId = Guid.NewGuid();
+        var seatId = Guid.NewGuid();
+        var room = new RoomSnapshot { RoomId = roomId, MatchId = matchId, MatchStarted = true };
+        room.Seats.Add(new SeatInfo { SeatId = seatId, ClientId = id, Connected = true });
+        var participant = new ParticipantInfo { ClientId = id, SeatId = seatId, Connected = true, Admission = ParticipantAdmission.Player };
+        room.Participants.Add(participant);
+        transport.Add(Messages.Welcome(ProtocolCodec.EncodeWelcome(new WelcomeMessage
+            { ClientId = id, RoomId = roomId, MatchId = matchId, Mode = WelcomeMode.ActiveMatch })));
+        transport.Add(Messages.RoomState(ProtocolCodec.EncodeRoom(room))); Pump(client);
+        Require(client.JoinedMatch && !client.IsSpectator);
+        client.AcceptSnapshotAnchor(new SnapshotManifest { MatchId = matchId, FrameHash = new byte[32] });
+        participant.Admission = ParticipantAdmission.Spectator; room.Seats[0].Defeated = true;
+        transport.Add(Messages.RoomState(ProtocolCodec.EncodeRoom(room))); Pump(client);
+        Require(client.JoinedMatch && client.IsSpectator && client.Room!.Seats[0].ClientId == id);
+        Require(!client.SnapshotRequested && client.MatchId == matchId);
     }
 
     private static void Pump(ClientSession client, Action<AuthorityFrame>? frame = null) => client.Pump(

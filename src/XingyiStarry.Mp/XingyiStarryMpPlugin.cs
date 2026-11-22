@@ -242,13 +242,14 @@ public sealed class XingyiStarryMpPlugin : BaseUnityPlugin
             !executor.IsBusy && !replayOperationId.HasValue && client.ClientId is Guid localClient && GS_Battle.self?.game_running == true)
         {
             var seat = client.Room?.Seats.Find(value => value.ClientId == localClient);
-            InputGate.LocalSeatMayAct = seat is not null && seat.PlayerIndex == GS_Battle.self.current_co_index && !seat.AiControlled;
+            InputGate.LocalSeatMayAct = !IsSpectator && seat is not null && !seat.Defeated && seat.PlayerIndex == GS_Battle.self.current_co_index && !seat.AiControlled;
         }
         if (host?.MatchId is not null && GS_Battle.self is not null)
         {
-            host.RefreshRuntimeSeats(GS_Battle.self.all_player.players);
+            if (!executor.IsBusy && !authorityAiOperationActive && !turnAdvanceRunning)
+                host.RefreshRuntimeSeats(GS_Battle.self.all_player.players);
             var localSeat = host.Room.Seats.FirstOrDefault(value => value.ClientId == host.LocalHostClientId);
-            InputGate.LocalSeatMayAct = !LocalAutoGuidePlanning && localSeat is not null && localSeat.PlayerIndex == GS_Battle.self.current_co_index && !localSeat.AiControlled;
+            InputGate.LocalSeatMayAct = !IsSpectator && !LocalAutoGuidePlanning && localSeat is not null && !localSeat.Defeated && localSeat.PlayerIndex == GS_Battle.self.current_co_index && !localSeat.AiControlled;
             if (!executor.IsBusy) ApplyRoomSeatModes(host.Room.Snapshot());
         }
         ApplyLocalPerspectiveAndControl();
@@ -1106,6 +1107,7 @@ public sealed class XingyiStarryMpPlugin : BaseUnityPlugin
                 AttackSettlements.Reset();
                 var endFrame = host.AppendAndBroadcast(AuthorityMessages.OperationEnd(ProtocolCodec.EncodeOperationEnd(new OperationEndPayload { OperationId = operationId })));
                 host.SetLatestSnapshot(GameStateSerializer.CaptureSnapshot(), endFrame);
+                host.RefreshRuntimeSeats(GS_Battle.self.all_player.players);
                 Logger.LogDebug($"Authority operation end kind={request.Command.Kind} op={operationId:N} frame={endFrame.FrameId}");
                 operations.Complete();
                 if (request.ClientId == host.LocalHostClientId) CompleteLocalAutoGuideBatch(request.RequestId, true);
@@ -1188,6 +1190,7 @@ public sealed class XingyiStarryMpPlugin : BaseUnityPlugin
             AttackSettlements.Reset();
             var end = host.AppendAndBroadcast(AuthorityMessages.OperationEnd(ProtocolCodec.EncodeOperationEnd(new OperationEndPayload { OperationId = operationId })));
             host.SetLatestSnapshot(GameStateSerializer.CaptureSnapshot(), end);
+            host.RefreshRuntimeSeats(GS_Battle.self.all_player.players);
             Logger.LogDebug($"Authority AI operation end kind={command.Kind} op={operationId:N} frame={end.FrameId}");
             FlushPendingMatchEnd();
         }
@@ -1473,7 +1476,7 @@ public sealed class XingyiStarryMpPlugin : BaseUnityPlugin
 
     internal Player? GetLocalDisplayPlayer()
     {
-        if (!InputGate.MultiplayerActive || GS_Battle.self?.all_player?.players is null || LocalIdentityId is not Guid identity) return null;
+        if (!InputGate.MultiplayerActive || IsSpectator || GS_Battle.self?.all_player?.players is null || LocalIdentityId is not Guid identity) return null;
         var seat = CurrentRoom?.Seats.Find(value => value.ClientId == identity);
         if (seat is null || seat.PlayerIndex < 0 || seat.PlayerIndex >= GS_Battle.self.all_player.players.Count) return null;
         return GS_Battle.self.all_player.players[seat.PlayerIndex];
