@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Text;
 using System.Globalization;
 using XingyiStarry.Mp.Infrastructure;
+using XingyiStarry.Mp.Game;
 using XingyiStarry.Mp.Protocol;
 
 namespace XingyiStarry.Mp.Session;
@@ -329,7 +330,7 @@ internal sealed class HostSession : IDisposable
             seats.Add(seat);
         }
         var map = save.GetKey_String("map_name"); if (string.IsNullOrWhiteSpace(map)) map = settings.filename ?? "${ui_saved_skirmish}";
-        Room.ConfigureSavedGame(map, map, (int)settings.fow_type, (int)settings.win_condition, (int)settings.quick_start, settings.diff, seats);
+        Room.ConfigureSavedGame(map, map, (int)settings.fow_type, (int)settings.win_condition, (int)settings.quick_start, settings.diff, MapPreviewSerializer.Capture(save), seats);
         BroadcastRoom();
     }
 

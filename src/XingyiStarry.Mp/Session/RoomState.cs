@@ -72,10 +72,10 @@ internal sealed class RoomState
         seats.Clear(); seats.AddRange(values); ClearReady(); RefreshParticipantSeats();
     }
 
-    public void ConfigureSavedGame(string mapId, string mapTitle, int fowType, int winCondition, int quickStart, int difficulty, IEnumerable<SeatInfo> values)
+    public void ConfigureSavedGame(string mapId, string mapTitle, int fowType, int winCondition, int quickStart, int difficulty, byte[] mapPreview, IEnumerable<SeatInfo> values)
     {
         if (MatchStarted) throw new InvalidOperationException("Cannot configure a saved game after match start.");
-        SavedGame = true; UserMap = false; MapPreview = Array.Empty<byte>(); MapId = mapId; MapTitle = mapTitle; FowType = fowType; WinCondition = winCondition; QuickStart = quickStart; Difficulty = difficulty;
+        SavedGame = true; UserMap = false; MapPreview = (byte[])mapPreview.Clone(); MapId = mapId; MapTitle = mapTitle; FowType = fowType; WinCondition = winCondition; QuickStart = quickStart; Difficulty = difficulty;
         seats.Clear(); seats.AddRange(values); ClearReady(); RefreshParticipantSeats(); DraftRevision++;
     }
 

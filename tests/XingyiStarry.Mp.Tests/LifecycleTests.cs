@@ -71,10 +71,16 @@ internal static class LifecycleTests
         var host = Guid.NewGuid(); var room = new RoomState(); room.AddHost(host, "host");
         var alive = new SeatInfo { SeatId = Guid.NewGuid(), LobbySlotIndex = 0, PlayerIndex = 0 };
         var defeated = new SeatInfo { SeatId = Guid.NewGuid(), LobbySlotIndex = 1, PlayerIndex = 1, Defeated = true };
-        room.ConfigureSavedGame("save", "Save", 0, 0, 0, 30, new[] { alive, defeated });
+        var preview = SnapshotCodec.Compress(new byte[] { 1, 2, 3 });
+        room.ConfigureSavedGame("save", "Save", 0, 0, 0, 30, preview, new[] { alive, defeated });
+        var snapshot = ProtocolCodec.DecodeRoom(ProtocolCodec.EncodeRoom(room.Snapshot()));
+        Require(snapshot.SavedGame && snapshot.MapId == "save" && snapshot.MapPreview.SequenceEqual(preview));
+        var expectedPreview = (byte[])preview.Clone(); preview[0] ^= 1;
+        Require(room.MapPreview.SequenceEqual(expectedPreview));
         Require(room.TryClaimSeat(host, "host", 0, out _, out _)); room.SetReady(host, true); room.Start();
         room.SetDefeated(0, true); room.SetDefeated(1, false); room.ReturnToLobby();
         Require(!alive.Defeated && defeated.Defeated && room.SavedGame && alive.ClientId == host);
+        Require(room.MapPreview.SequenceEqual(expectedPreview));
         room.SetReady(host, true); Require(room.CanStart);
     }
 

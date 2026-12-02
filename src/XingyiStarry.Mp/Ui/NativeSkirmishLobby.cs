@@ -8,6 +8,7 @@ using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using XingyiStarry.Mp.Game;
 using XingyiStarry.Mp.Protocol;
 
 namespace XingyiStarry.Mp.Ui;
@@ -129,18 +130,7 @@ internal static class NativeSkirmishLobby
             selected = Singleton<BattleAndMapFileSystem>.self.ReadFileWithMeta_Local(path ?? "");
         }
         if (selected is null) throw new InvalidDataException("The game could not read the map preview.");
-        var preview = new DynOb();
-        preview.SetKey("terrain", selected.GetKey_Obj("terrain"));
-        preview.SetKey("commander", selected.GetKey_Obj("commander"));
-        if (selected.HasKey("units")) preview.SetKey("units", selected.GetKey_Obj("units"));
-        if (selected.HasKey("lock_fow_setting")) preview.SetKey("lock_fow_setting", selected.GetKey_Enum("lock_fow_setting", FOW_Type.None));
-        if (selected.HasKey("lock_win_condition")) preview.SetKey("lock_win_condition", selected.GetKey_Enum("lock_win_condition", SkirmishWinCondition.None));
-        if (selected.HasKey("lock_quick_start")) preview.SetKey("lock_quick_start", selected.GetKey_Enum("lock_quick_start", QuickStartSetting.None));
-        if (selected.HasKey("expose_diff_flags")) preview.SetKey("expose_diff_flags", selected.GetKey_Int("expose_diff_flags"));
-        var plain = Encoding.UTF8.GetBytes(preview.ToString());
-        if (plain.Length > ProtocolConstants.MaxExpandedMapPreviewBytes) throw new InvalidDataException("Map preview data is too large.");
-        var compressed = SnapshotCodec.Compress(plain);
-        if (compressed.Length > ProtocolConstants.MaxMapPreviewBytes) throw new InvalidDataException("Compressed map preview data is too large.");
+        var compressed = MapPreviewSerializer.Capture(selected);
         cachedUserMap = userMap; cachedMapPreview = compressed;
         return compressed;
     }
@@ -174,8 +164,7 @@ internal static class NativeSkirmishLobby
             info.gameObject.SetActive(true);
             if (room.SavedGame)
             {
-                info.group.gameObject.SetActive(false);
-                MpLocalizedText.Set(info.txt_info_title, room.MapTitle);
+                ApplyGuestDraft(room);
             }
             else if (XingyiStarryMpPlugin.Instance?.IsHost == true)
             {
@@ -268,6 +257,11 @@ internal static class NativeSkirmishLobby
         AccessTools.Field(typeof(UI_MENU_LevelSelect_InfoSkm), "selected_map")?.SetValue(info, null);
         if (info.txt_info_title != null) MpLocalizedText.Set(info.txt_info_title, room.MapTitle);
         AccessTools.Method(typeof(UI_MENU_LevelSelect_InfoSkm), "RenderForOb")?.Invoke(info, new object[] { preview });
+        if (room.SavedGame)
+        {
+            info.miniMapGen.pool_txt.ClearPool();
+            info.miniMapGen.RenderMiniMap(preview, is_battle_save: true, show_pos: false);
+        }
         AccessTools.Method(typeof(UI_MENU_LevelSelect_InfoSkm), "ReadLocks")?.Invoke(info, new object[] { preview });
         AccessTools.Method(typeof(UI_MENU_LevelSelect_InfoSkm), "SetUpOptions")?.Invoke(info, Array.Empty<object>());
         info.dd_fow.SetValueWithoutNotify(room.FowType); info.dd_condition.SetValueWithoutNotify(room.WinCondition); info.dd_quickStart.SetValueWithoutNotify(room.QuickStart);
@@ -293,7 +287,18 @@ internal static class NativeSkirmishLobby
         var items = Items();
         for (var index = 0; index < items.Count; index++)
         {
-            var item = items[index]; var seat = draft.Seats.Find(value => value.LobbySlotIndex == index);
+            var item = items[index]; var seat = draft.Seats.Find(value => (draft.SavedGame ? value.PlayerIndex : value.LobbySlotIndex) == index);
+            if (draft.SavedGame)
+            {
+                // Native preview rows already contain the saved team, color and actual
+                // commander. Never replace those with the original new-game choices.
+                if (seat != null)
+                {
+                    SetNearest(item.dd_res, DataUtils.SkirmishResMulOptions, seat.ResourceMultiplier);
+                    SetNearest(item.dd_ai_intell, DataUtils.SkirmishAIIntelOptions, seat.AiIntelligence);
+                }
+                continue;
+            }
             if ((seat != null) != item.is_open) item.OnBtnSwitch();
             if (seat == null) continue;
             item.ForceSetControl(seat.Controller); item.ForceSetTeam(seat.Team); item.ForceSetColor(seat.Color); item.ForceSetPos(seat.PositionRandom ? -1 : seat.Position);
@@ -366,6 +371,12 @@ internal static class NativeSkirmishLobby
                 foreach (var selectable in info.btn_diffSel.GetComponentsInChildren<Selectable>(true)) Disable(selectable);
             if (screen.pool_maps != null) foreach (var button in screen.pool_maps.GetComponentsInChildren<Button>(true)) Disable(button);
         }
+        if (room?.SavedGame == true)
+        {
+            var seatButtons = new HashSet<Selectable>(rowAugmentations.Values.Select(value => (Selectable)value.Button));
+            foreach (var selectable in info.group.GetComponentsInChildren<Selectable>(true))
+                if (!seatButtons.Contains(selectable)) Disable(selectable);
+        }
         Store(screen.btn_confirm);
         var localParticipant = plugin.LocalIdentityId is Guid participantId ? room?.Participants.Find(value => value.ClientId == participantId) : null;
         var canJoinRunning = plugin.IsClient && room?.MatchStarted == true && localParticipant?.Admission == ParticipantAdmission.JoinSelection;
@@ -395,7 +406,8 @@ internal static class NativeSkirmishLobby
     {
         var items = Items();
         var selectableSeats = room?.Seats.Where(value => !value.Defeated && (room.SavedGame || room.MatchStarted || value.OriginallyHuman)).OrderBy(value => value.LobbySlotIndex).ToList() ?? new List<SeatInfo>();
-        if (room?.SavedGame == true || selectableSeats.Any(value => value.LobbySlotIndex < 0 || value.LobbySlotIndex >= items.Count))
+        if (selectableSeats.Any(value => (room?.SavedGame == true ? value.PlayerIndex : value.LobbySlotIndex) < 0 ||
+            (room?.SavedGame == true ? value.PlayerIndex : value.LobbySlotIndex) >= items.Count))
         {
             foreach (var item in rowAugmentations.Keys.ToArray()) RestoreRow(item);
             RebuildSyntheticRows(plugin, selectableSeats); return;
@@ -406,14 +418,14 @@ internal static class NativeSkirmishLobby
         for (var index = 0; index < items.Count; index++)
         {
             var item = items[index]; if (item == null) continue;
-            var seat = room?.Seats.Find(value => value.LobbySlotIndex == index);
-            var selectable = seat is not null && !seat.Defeated && (room?.SavedGame == true || room?.MatchStarted == true || seat.OriginallyHuman);
+            var seat = room?.Seats.Find(value => (room.SavedGame ? value.PlayerIndex : value.LobbySlotIndex) == index);
+            var selectable = seat is not null && (room?.SavedGame == true || (!seat.Defeated && (room?.MatchStarted == true || seat.OriginallyHuman)));
             if (!selectable) { RestoreRow(item); continue; }
             if (!rowAugmentations.TryGetValue(item, out var augmentation)) augmentation = MountInNativeSlot(item);
             EnsureMounted(augmentation);
             var label = augmentation.Button.GetComponentInChildren<TextMeshProUGUI>(true);
             if (label != null) MpLocalizedText.Set(label, SeatLabel(seat!, room));
-            augmentation.Button.interactable = plugin.CanClaimSeat && (!seat!.Connected || seat.ClientId == plugin.LocalIdentityId);
+            augmentation.Button.interactable = !seat!.Defeated && plugin.CanClaimSeat && (!seat.Connected || seat.ClientId == plugin.LocalIdentityId);
         }
     }
 
@@ -455,7 +467,7 @@ internal static class NativeSkirmishLobby
         slot.interactable = false;
 
         var button = GameUiKit.Button(slot.transform, "XingyiStarryMp_SelectSeat", "${ui_select}",
-            () => XingyiStarryMpPlugin.Instance?.ClaimSeat(IndexOfItem(item)));
+            () => XingyiStarryMpPlugin.Instance?.ClaimSeat(LobbySlotOfItem(item)));
         var buttonRect = button.transform as RectTransform;
         if (buttonRect != null) GameUiKit.Stretch(buttonRect);
         var buttonElement = button.GetComponent<LayoutElement>() ?? button.gameObject.AddComponent<LayoutElement>();
@@ -482,7 +494,12 @@ internal static class NativeSkirmishLobby
         augmentation.Button.transform.SetAsLastSibling();
     }
 
-    private static int IndexOfItem(UI_SKM_PlayerSetting item) => Items().IndexOf(item);
+    private static int LobbySlotOfItem(UI_SKM_PlayerSetting item)
+    {
+        var index = Items().IndexOf(item);
+        var room = XingyiStarryMpPlugin.Instance?.CurrentRoom;
+        return room?.SavedGame == true ? room.Seats.Find(value => value.PlayerIndex == index)?.LobbySlotIndex ?? -1 : index;
+    }
 
     private static void RestoreRow(UI_SKM_PlayerSetting? item)
     {
@@ -571,6 +588,7 @@ internal static class NativeSkirmishLobby
     {
         Active = false;
         if (info?.txt_info_title != null) MpLocalizedText.Clear(info.txt_info_title);
+        foreach (var item in rowAugmentations.Keys.ToArray()) RestoreRow(item);
         foreach (var pair in originalInteractable) if (pair.Key != null) pair.Key.interactable = pair.Value;
         originalInteractable.Clear();
         if (screen?.btn_confirm != null)
@@ -580,7 +598,6 @@ internal static class NativeSkirmishLobby
             var localized = screen.btn_confirm.GetComponentInChildren<Localized_Txt>(true);
             if (localized != null) { localized.enabled = true; localized.RenderLocalizedContent(); }
         }
-        foreach (var item in rowAugmentations.Keys.ToArray()) RestoreRow(item);
         if (syntheticSeatRoot != null) UnityEngine.Object.Destroy(syntheticSeatRoot);
         if (roomRoot != null) UnityEngine.Object.Destroy(roomRoot);
         roomRoot = null; roomRect = null; actionsRow = null; statusText = null; syntheticSeatRoot = null; screen = null; info = null;
