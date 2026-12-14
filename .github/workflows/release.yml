@@ -40,7 +40,11 @@ jobs:
           }
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
-      - name: Build both release archives from pinned game references
+      - name: Check package layouts with synthetic payloads
+        shell: pwsh
+        run: .\tests\Test-PackageLayout.ps1
+
+      - name: Build release archives from pinned game references
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -92,6 +96,8 @@ jobs:
 
           New-ReleaseWrapper -suffix '' -includeBepInExLicenses $false
           New-ReleaseWrapper -suffix '-with-BepInEx' -includeBepInExLicenses $true
+          $managerName = "XingyiStarry-MP-$version-annw.zip"
+          Copy-Item -LiteralPath (Join-Path $inputRoot $managerName) -Destination $outputRoot
 
       - name: Run protocol tests
         shell: pwsh
@@ -104,13 +110,24 @@ jobs:
           $version = '${{ steps.version.outputs.version }}'
           $standard = ".\.release-output\XingyiStarry-MP-$version.zip"
           $bundled = ".\.release-output\XingyiStarry-MP-$version-with-BepInEx.zip"
+          $manager = ".\.release-output\XingyiStarry-MP-$version-annw.zip"
           $standardInstaller = ".\.release-installers\XingyiStarry-MP-$version.zip"
           $bundledInstaller = ".\.release-installers\XingyiStarry-MP-$version-with-BepInEx.zip"
-          foreach ($archive in @($standard, $bundled)) {
+          foreach ($archive in @($standard, $bundled, $manager)) {
             if (-not (Test-Path -LiteralPath $archive)) { throw "Missing archive: $archive" }
           }
           $standardInstallerEntries = tar -tf $standardInstaller
           $bundledInstallerEntries = tar -tf $bundledInstaller
+          $managerEntries = @(tar -tf $manager | Where-Object { -not $_.EndsWith('/') })
+          $expectedManagerEntries = @($standardInstallerEntries | Where-Object {
+            -not $_.EndsWith('/') -and $_ -ne 'Uninstall-XingyiStarry-MP.bat'
+          })
+          if (Compare-Object $expectedManagerEntries $managerEntries) {
+            throw 'Mod Manager archive does not contain exactly the standard plugin payload.'
+          }
+          if ($managerEntries -match '^(?!BepInEx/(plugins|patchers|config)/)') {
+            throw 'Mod Manager archive contains a file outside the approved BepInEx payload directories.'
+          }
           if ($standardInstallerEntries -match '(^|/)BepInEx/core/') { throw 'Standard installer contains BepInEx core.' }
           if (-not ($bundledInstallerEntries -match 'BepInEx/core/BepInEx.dll')) { throw 'Bundled installer is missing BepInEx.' }
           foreach ($required in @('Uninstall-XingyiStarry-MP.bat')) {
@@ -141,8 +158,8 @@ jobs:
             if ($required -notin $bundledEntries) { throw "Bundled release wrapper is missing $required." }
           }
           $forbidden = 'EarlyPatcher|DebugTools|NoSteam|AnnW\.LanMp'
-          if (($standardInstallerEntries + $bundledInstallerEntries + $standardEntries + $bundledEntries) -match $forbidden) { throw 'A release archive contains development-only files.' }
-          Get-FileHash -Algorithm SHA256 -LiteralPath $standard, $bundled |
+          if (($standardInstallerEntries + $bundledInstallerEntries + $standardEntries + $bundledEntries + $managerEntries) -match $forbidden) { throw 'A release archive contains development-only files.' }
+          Get-FileHash -Algorithm SHA256 -LiteralPath $standard, $bundled, $manager |
             ForEach-Object { "$($_.Hash.ToLowerInvariant())  $(Split-Path -Leaf $_.Path)" } |
             Set-Content -LiteralPath '.\.release-output\SHA256SUMS.txt' -Encoding ASCII
 
@@ -154,6 +171,7 @@ jobs:
           script: |
             const fs = require('fs');
             const path = require('path');
+            const crypto = require('crypto');
             const version = process.env.RELEASE_VERSION;
             const tag = context.ref.replace('refs/tags/', '');
             let release;
@@ -170,6 +188,7 @@ jobs:
                 repo: context.repo.repo,
                 tag_name: tag,
                 name: `XingyiStarry MP ${version}`,
+                body: `ANNW Mod Manager: use XingyiStarry-MP-${version}-annw.zip. License texts and third-party notices are included in the manual-install downloads.`,
                 generate_release_notes: true,
                 draft: false,
                 prerelease: false
@@ -178,17 +197,18 @@ jobs:
             const files = [
               `XingyiStarry-MP-${version}.zip`,
               `XingyiStarry-MP-${version}-with-BepInEx.zip`,
+              `XingyiStarry-MP-${version}-annw.zip`,
               'SHA256SUMS.txt'
             ];
             for (const name of files) {
               const file = path.join(process.cwd(), '.release-output', name);
               const existing = release.assets.find(asset => asset.name === name);
               if (existing) {
-                await github.rest.repos.deleteReleaseAsset({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  asset_id: existing.id
-                });
+                const digest = 'sha256:' + crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+                if (existing.digest !== digest) {
+                  throw new Error(`Refusing to replace immutable release asset: ${name}`);
+                }
+                continue;
               }
               await github.rest.repos.uploadReleaseAsset({
                 owner: context.repo.owner,

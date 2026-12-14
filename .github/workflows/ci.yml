@@ -56,6 +56,9 @@ jobs:
             -GitHubToken $env:GITHUB_TOKEN `
             -ArtifactsPath (Join-Path $PWD '.artifacts\ci') `
             -OutputDirectory (Join-Path $PWD '.release-output')
+      - name: Check package layouts with synthetic payloads
+        shell: pwsh
+        run: .\tests\Test-PackageLayout.ps1
       - name: Run protocol tests
         shell: pwsh
         run: dotnet '.\.artifacts\ci\bin\XingyiStarry.Mp.Tests\release\XingyiStarry.Mp.Tests.dll'

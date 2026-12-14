@@ -39,16 +39,18 @@ function Assert-SafeStagingPath([string]$Path) {
     }
 }
 
-function Add-PluginFiles([string]$StagingRoot) {
+function Add-PluginFiles([string]$StagingRoot, [bool]$IncludeUninstaller) {
     $pluginTarget = Join-Path $StagingRoot 'BepInEx\plugins\XingyiStarry.Mp'
     $configTarget = Join-Path $StagingRoot 'BepInEx\config'
     New-Item -ItemType Directory -Force -Path $pluginTarget, $configTarget | Out-Null
     Copy-Item -Path (Join-Path $PSScriptRoot 'dist\BepInEx\plugins\XingyiStarry.Mp\*') -Destination $pluginTarget -Force
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'config\relay-default.cfg') -Destination (Join-Path $configTarget 'xingyistarry.mp.cfg')
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Uninstall-XingyiStarry-MP.bat') -Destination $StagingRoot
+    if ($IncludeUninstaller) {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Uninstall-XingyiStarry-MP.bat') -Destination $StagingRoot
+    }
 }
 
-function New-Package([string]$Suffix, [bool]$IncludeBepInEx) {
+function New-Package([string]$Suffix, [bool]$IncludeBepInEx, [bool]$IncludeUninstaller = $true) {
     $staging = [IO.Path]::GetFullPath((Join-Path $outputRoot "staging-$version$Suffix"))
     Assert-SafeStagingPath $staging
     if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
@@ -63,7 +65,7 @@ function New-Package([string]$Suffix, [bool]$IncludeBepInEx) {
         Copy-Item -LiteralPath (Join-Path $BepInExSource 'doorstop_config.ini') -Destination $staging
         Copy-Item -LiteralPath (Join-Path $BepInExSource 'winhttp.dll') -Destination $staging
     }
-    Add-PluginFiles $staging
+    Add-PluginFiles -StagingRoot $staging -IncludeUninstaller $IncludeUninstaller
 
     $archive = Join-Path $outputRoot "XingyiStarry-MP-$version$Suffix.zip"
     if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }
@@ -76,3 +78,4 @@ function New-Package([string]$Suffix, [bool]$IncludeBepInEx) {
 
 New-Package -Suffix '' -IncludeBepInEx $false
 New-Package -Suffix '-with-BepInEx' -IncludeBepInEx $true
+New-Package -Suffix '-annw' -IncludeBepInEx $false -IncludeUninstaller $false

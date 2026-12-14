@@ -19,7 +19,7 @@
 
 ## 安装
 
-Release 提供两个版本：
+手动安装可选两种下载：
 
 - `XingyiStarry-MP-<version>.zip`：标准包，不含 BepInEx，适合已经安装兼容 BepInEx 5 的游戏。
 - `XingyiStarry-MP-<version>-with-BepInEx.zip`：整合包，包含官方 BepInEx 5.4.23.5 Windows x64 运行时。
@@ -27,6 +27,8 @@ Release 提供两个版本：
 完全退出游戏，将下载内容中的安装文件解压到 `AnnW.exe` 所在目录并保留目录结构。启动游戏后，从“遭遇战”的联机入口创建或加入房间。
 
 需要卸载时，双击游戏根目录的 `Uninstall-XingyiStarry-MP.bat`。默认只删除本插件；也可以选择同时删除整个 BepInEx 框架。后一模式会一并删除其他 BepInEx 模组和配置，请谨慎选择。
+
+使用 [ANNW Mod Manager](https://github.com/xingyi-starry/annw-mod-manager) 时，在管理器中选择本插件并安装或卸载。`XingyiStarry-MP-<version>-annw.zip` 是供管理器使用的载荷包，所需 BepInEx 由管理器单独处理。
 
 ## 开发环境
 

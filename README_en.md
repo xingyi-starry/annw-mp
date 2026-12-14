@@ -19,7 +19,7 @@ Maps with scripts can be hosted, but their behavior has not yet been systematica
 
 ## Installation
 
-Two downloads are available with each release:
+For manual installation, choose one of two downloads:
 
 - `XingyiStarry-MP-<version>.zip`: the standard package, without BepInEx, for games that already have a compatible BepInEx 5 installation.
 - `XingyiStarry-MP-<version>-with-BepInEx.zip`: includes the official BepInEx 5.4.23.5 runtime for Windows x64.
@@ -27,6 +27,8 @@ Two downloads are available with each release:
 Fully exit the game, then extract the installation files into the directory containing `AnnW.exe`, preserving the folder structure. Start the game and choose “Multiplayer Skirmish” from the skirmish menu to host or join a room.
 
 To uninstall, double-click `Uninstall-XingyiStarry-MP.bat` in the game directory. By default, it removes only this plugin. You can also choose to remove the entire BepInEx framework; that option also deletes other BepInEx mods and their configuration files, so use it with care.
+
+With [ANNW Mod Manager](https://github.com/xingyi-starry/annw-mod-manager), select this plugin to install or uninstall it. `XingyiStarry-MP-<version>-annw.zip` is the manager payload; the manager handles BepInEx separately.
 
 ## Development environment
 

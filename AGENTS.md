@@ -188,12 +188,13 @@
 
 ### 打包
 
-- `package.ps1` 一次生成标准安装包和 `with-BepInEx` 安装包。标准包没有 `BepInEx/core`、Doorstop；整合包复制校验过的官方 BepInEx 归档。安装包只包含运行所需游戏组件与卸载脚本。
+- `package.ps1` 同时生成手动标准包、`with-BepInEx` 包和管理器专用 `-annw.zip`。管理器包只含插件 DLL 与配置，不含 BepInEx core、Doorstop、根目录卸载脚本或文档；手动包保留原卸载入口。
 - 正式打包传入 `-GameReferencesTag game-<version>`，从私有 GitHub Packages 恢复与云端流水线相同的游戏引用；只有日常开发构建才直接传 `-GameRoot`。
 - 游戏升级时先更新并审阅 `game-references.json`，再运行 `tools/Publish-GameReferences.ps1 -GameRoot <游戏目录> -Tag game-<version>`；上传前后都必须逐文件校验大小和 SHA-256。
 - 发布流水线在仓库外层包装安装包，并附插件 MIT 许可证、第三方声明及相应依赖许可证；这些文件不进入内部安装包。
 - 打包后审计内部安装包：排除许可证、发布文档、EarlyPatcher、DebugTools、NoSteam 和旧插件；标准包确认不存在 `BepInEx/core`；整合包确认存在 `BepInEx/core/BepInEx.dll`。
 - tag 必须与源码 `PluginVersion` 完全一致（格式 `v<version>`），自动发布才可继续。
+- 注册到元数据目录的载荷必须取自该版本已发布的真实制品；不能用同一 `PluginVersion` 的后续开发构建替换既有版本。Release asset 已存在且内容不同时发布必须失败，不覆盖已登记的 ZIP。
 
 ### 协议修改
 
