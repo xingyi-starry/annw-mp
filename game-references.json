@@ -2,13 +2,13 @@
   "packageId": "XingyiStarry.AnnW.GameReferences",
   "owner": "xingyi-starry",
   "source": "https://nuget.pkg.github.com/xingyi-starry/index.json",
-  "tag": "game-1.0.12",
-  "version": "1.0.12",
+  "tag": "game-1.0.13",
+  "version": "1.0.13",
   "files": [
     {
       "file": "Assembly-CSharp.dll",
-      "size": 1824256,
-      "sha256": "b10f623d82bd1307c334d8ae9ebc5e24c7d8c94d1f4bfff91bfbd25666d7dfba"
+      "size": 1940480,
+      "sha256": "01258ffe454ca47c6d03b11f3f57b69172b3220709fdf8aff8503224ae1acbe9"
     },
     {
       "file": "UnityEngine.dll",

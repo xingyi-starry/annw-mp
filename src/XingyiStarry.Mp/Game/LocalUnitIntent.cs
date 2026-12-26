@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ANNW;
 using HarmonyLib;
 using XingyiStarry.Mp.Session;
 
@@ -55,9 +56,24 @@ internal static class LocalUnitIntent
     }
     internal static void Reset() => setups.Clear();
 
+    internal static void ApplySnapshotDefaults(GS_Battle battle)
+    {
+        foreach (var unit in battle.all_unit.units_alive)
+        {
+            if (unit.player?.is_ai == false && !unit.sleeping && !unit.skipping)
+                unit.ApplyFactoryDefaultAIMode();
+        }
+    }
+
     internal static void WriteCanonical(UnitData unit, DynOb save)
     {
-        save.dic_values.Remove("move_goal");
+        if (unit.player?.is_ai != true)
+        {
+            save.dic_values.Remove("move_goal");
+            save.dic_values.Remove("assist_target_id");
+            save.dic_values.Remove("assist_target_type");
+            if (!unit.sleeping && !unit.skipping) save.dic_values.Remove("ai_mode");
+        }
         if (!setups.TryGetValue(unit, out var state)) return;
         save.SetKey("moved", state.Moved);
         save.SetKey("actioned", state.Actioned);
@@ -94,29 +110,18 @@ internal static class LocalIntentSavePatch
     }
 }
 
-// UX's goal setter is input bookkeeping. During authoritative playback only
-// the native movement itself may clear a goal on arrival.
-[HarmonyPatch]
-internal static class LocalMovementGoalPatch
+// Undo records carry their own AI snapshot in 1.0.13. Keep the native local
+// record intact but apply the same projection as UnitData.SaveOb on the wire.
+[HarmonyPatch(typeof(UndoableMoveInfo), nameof(UndoableMoveInfo.SaveOb))]
+internal static class LocalUndoIntentSavePatch
 {
-    private static System.Reflection.MethodBase TargetMethod() =>
-        AccessTools.EnumeratorMoveNext(AccessTools.Method(typeof(UX_Manager), nameof(UX_Manager.proc_UnitsDoMove)));
-    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+    private static void Postfix(UndoableMoveInfo __instance, DynOb __result)
     {
-        var clear = AccessTools.Method(typeof(UnitData), "ClearMoveGoal");
-        foreach (var instruction in instructions)
-        {
-            if (instruction.Calls(clear))
-            {
-                instruction.opcode = System.Reflection.Emit.OpCodes.Call;
-                instruction.operand = AccessTools.Method(typeof(LocalMovementGoalPatch), nameof(ClearInputGoal));
-            }
-            yield return instruction;
-        }
-    }
-    private static void ClearInputGoal(UnitData unit, bool silent)
-    {
-        if (!InputGate.MultiplayerActive || !ExecutionContext.IsAuthoritativeExecution)
-            AccessTools.Method(typeof(UnitData), "ClearMoveGoal").Invoke(unit, new object[] { silent });
+        if (!InputGate.MultiplayerActive && !GameStateSerializer.CapturingSnapshot) return;
+        if (!__instance.has_ai_snapshot || __instance.unit?.player?.is_ai == true) return;
+        __result.dic_values.Remove("move_goal");
+        __result.dic_values.Remove("has_move_goal");
+        if (__instance.saved_ai_mode != UnitAIMode.SLEEP && __instance.saved_ai_mode != UnitAIMode.IDLE)
+            __result.dic_values.Remove("ai_mode");
     }
 }

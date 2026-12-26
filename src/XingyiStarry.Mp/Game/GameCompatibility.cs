@@ -10,11 +10,11 @@ internal static class GameCompatibility
     private static readonly string[] RequiredMethods =
     {
         "GameController.ExecuteAction", "GameController.NextTurn", "GameController.StartPlayerTurn", "GameController.EndPlayerTurn",
-        "UX_Manager.proc_UnitsDoMove", "UX_Manager.proc_UnitsDoAction", "UX_Manager.proc_SkillDoAction",
+        "UX_Manager.proc_UnitsDoMove", "UX_Manager.proc_SkillDoAction",
         "Player.DoWipeOut", "Player.proc_DoWipeOut", "UnitData.AddExp_BasePercent", "UnitData.Hurt", "UnitData.Die",
         "GameAPI.CreateUnit", "GameAPI.DescendUnit", "UnitData.TriggerDieEvent", "ActionData.DoActionCell",
         "UnitAI.ExecuteAction", "UndoMoveData.UndoLastMove", "GS_Battle.Save_General",
-        "UnitData.SaveOb", "UnitData.SetMoveGoal", "UnitData.ClearMoveGoal", "UnitData.GetMoveZone",
+        "UnitData.SaveOb", "UnitData.GetMoveZone", "UnitData.ApplyFactoryDefaultAIMode",
         "ActionData.GetSelectZone", "AutoGuideController.TryAutoCommandSelectedUnits", "AutoGuideController.TryAutoCommandUnactedUnits"
     };
 
@@ -29,6 +29,14 @@ internal static class GameCompatibility
             var type = assembly.GetType(typeName) ?? assembly.GetType("ANNW." + typeName);
             if (type is null || type.GetMethod(methodName, BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic) is null) missing.Add(entry);
         }
+        if (typeof(UX_Manager).GetMethod("proc_UnitsDoAction", BindingFlags.Instance | BindingFlags.NonPublic,
+                null, new[] { typeof(GameTileData), typeof(List<(UnitData, ActionData)>) }, null) is null ||
+            typeof(UI_UnitCmdList).GetMethod("OnAssistCmdClicked", BindingFlags.Instance | BindingFlags.NonPublic) is null ||
+            typeof(UX_Manager).GetMethod("TryExecuteCmdAt", BindingFlags.Instance | BindingFlags.NonPublic) is null ||
+            typeof(UnitData).GetMethod("SetMoveGoal", new[] { typeof(Inctor2), typeof(UnitAIMode) }) is null ||
+            typeof(UnitData).GetMethod("SetAIMode", new[] { typeof(UnitAIMode) }) is null ||
+            (int)UnitAIMode.OFF != 3 || (int)UnitAIMode.SLEEP != 4 || (int)UnitAIMode.IDLE != 5)
+            missing.Add("v1.0.13 unit command and planning entry points");
         if (EnumValue("NextUnit") != 3 || EnumValue("StandByAndNext") != 4 ||
             EnumValue("ToggleSleep") != 6 || EnumValue("SelfDestroy") != 7 ||
             EnumValue("SetUnitToStay") != 12)

@@ -4,7 +4,7 @@
 
 《湮灭之战》（Tactical Annihilation）的多人联机插件，基于 BepInEx 5。
 
-项目仍处于开发阶段。目前面向游戏 1.0.12，主机与客机必须使用相同的插件和游戏版本。
+项目仍处于开发阶段。目前面向游戏 1.0.13，主机与客机必须使用相同的插件和游戏版本。
 
 ## 主要功能
 
@@ -36,7 +36,7 @@
 
 - Windows PowerShell 5.1 或 PowerShell 7；
 - .NET SDK 8；
-- 合法安装的《湮灭之战》1.0.12；
+- 合法安装的《湮灭之战》1.0.13；
 - 可访问 NuGet、GitHub Packages 和 GitHub Release 的网络。
 
 游戏程序集不属于本项目，也不会提交到仓库。日常开发默认使用仓库相邻目录 `..\Tactical Annihilation` 中的合法游戏安装；其他位置可传入 `GameRoot`。
@@ -56,7 +56,7 @@ dotnet .\tests\XingyiStarry.Mp.Tests\bin\Release\net8.0\XingyiStarry.Mp.Tests.dl
 
 ```powershell
 .\package.ps1 -Configuration Release `
-  -GameReferencesTag game-1.0.12 `
+  -GameReferencesTag game-1.0.13 `
   -OutputDirectory .\releases
 ```
 
@@ -69,7 +69,7 @@ dotnet .\tests\XingyiStarry.Mp.Tests\bin\Release\net8.0\XingyiStarry.Mp.Tests.dl
 ```powershell
 .\tools\Publish-GameReferences.ps1 `
   -GameRoot 'D:\Games\Tactical Annihilation' `
-  -Tag game-1.0.12
+  -Tag game-1.0.13
 ```
 
 上传要求 GitHub 令牌具有 `write:packages` 权限。引用包只用于编译，不会进入插件发布压缩包。

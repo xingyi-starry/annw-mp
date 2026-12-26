@@ -5,20 +5,30 @@ using XingyiStarry.Mp.Protocol;
 
 namespace XingyiStarry.Mp.Game;
 
-[HarmonyPatch(typeof(UX_Manager), "proc_UnitsDoAction")]
+[HarmonyPatch(typeof(UX_Manager), "proc_UnitsDoAction", typeof(GameTileData), typeof(List<(UnitData, ActionData)>))]
 internal static class UnitsDoActionCapturePatch
 {
-    private static bool Prefix(GameTileData lt, List<UnitData> temp, ref IEnumerator __result)
+    private static bool Prefix(GameTileData lt, List<(UnitData unit, ActionData action)> temp, ref IEnumerator __result)
     {
         if (InputGate.ShouldRunOriginal) return true;
-        var data = GS_Battle.self; var units = LocalCommandUnits.Filter(temp);
-        units.RemoveAll(unit => unit.GetAction(data.ux_action_cate) is not ActionData action || unit.actioned && !action.AlwaysCanDo);
-        if (units.Count == 0) XingyiStarryMpPlugin.Instance?.NotifyNoEligibleUnits();
+        var data = GS_Battle.self;
+        var ids = new List<long>();
+        ActionData? firstAction = null;
+        foreach (var (unit, action) in temp)
+        {
+            if (!LocalCommandUnits.Owned(unit) || unit.in_animation || action is null || unit.actioned && !action.AlwaysCanDo) continue;
+            firstAction ??= action;
+            ids.Add(unit.unit_id);
+        }
+        if (firstAction is null) XingyiStarryMpPlugin.Instance?.NotifyNoEligibleUnits();
         else
         {
-            var ids = new long[units.Count];
-            for (var i = 0; i < units.Count; i++) ids[i] = units[i].unit_id;
-            XingyiStarryMpPlugin.Instance?.SubmitCommand(new GameCommand { Kind = CommandKind.Action, UnitIds = ids, TargetX = lt.pos.x, TargetY = lt.pos.y, ActionCategory = (int)data.ux_action_cate, TemplateId = data.ux_unit_template?.sd_unit?.name ?? "", PassengerUnitId = data.ux_unload_unit?.unit_id ?? 0 });
+            XingyiStarryMpPlugin.Instance?.SubmitCommand(new GameCommand
+            {
+                Kind = CommandKind.Action, UnitIds = ids.ToArray(), TargetX = lt.pos.x, TargetY = lt.pos.y,
+                ActionCategory = (int)firstAction.sd_action.cate, TemplateId = data.ux_unit_template?.sd_unit?.name ?? "",
+                PassengerUnitId = data.ux_unload_unit?.unit_id ?? 0, DesiredToggleState = !firstAction.IsEnabledAsFunction()
+            });
         }
         __result = Empty(); return false;
     }
@@ -50,14 +60,6 @@ internal static class UnitsDoMoveCapturePatch
             else { moving.Add(unit); plans.Add(info); }
         }
         if (moving.Count == 0) return true; // Entire original same-cell setup chain.
-        foreach (var unit in units)
-        {
-            var info = UXM_MovePath.AcquireMovePathInfo(unit);
-            // Preserve native goal semantics at the input owner. Goals never enter the wire.
-            if (info.goal_clipped && info.goal_reachable && !info.forced_stay)
-                AccessTools.Method(typeof(UnitData), "SetMoveGoal").Invoke(unit, new object[] { info.goal });
-            else AccessTools.Method(typeof(UnitData), "ClearMoveGoal").Invoke(unit, new object[] { false });
-        }
         foreach (var unit in staying) unit.DoMove(unit.pos);
         var ids = new long[moving.Count]; var xs = new int[moving.Count]; var ys = new int[moving.Count];
         for (var i = 0; i < moving.Count; i++)

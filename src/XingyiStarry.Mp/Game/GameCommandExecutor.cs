@@ -383,17 +383,8 @@ internal sealed class GameCommandExecutor
         var players = new System.Collections.Generic.HashSet<Player>();
         foreach (var unit in ResolveUnits(command))
         {
-            if (sleep)
-            {
-                unit.sleeping = command.DesiredToggleState;
-                unit.skipping = false;
-            }
-            else
-            {
-                unit.skipping = command.DesiredToggleState;
-                unit.sleeping = false;
-            }
-            HarmonyLib.AccessTools.Method(typeof(UnitData), "ReDraw")?.Invoke(unit, new object[] { false });
+            var mode = sleep ? UnitAIMode.SLEEP : UnitAIMode.IDLE;
+            unit.SetAIMode(command.DesiredToggleState ? mode : UnitAIMode.OFF);
             if (unit.player is not null) players.Add(unit.player);
         }
         var updateCount = HarmonyLib.AccessTools.Method(typeof(Player), "UpdateUnactionedUnitCount");

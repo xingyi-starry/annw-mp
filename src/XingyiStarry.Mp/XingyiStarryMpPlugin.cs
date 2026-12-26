@@ -26,7 +26,7 @@ public sealed class XingyiStarryMpPlugin : BaseUnityPlugin
 {
     public const string PluginId = "xingyistarry.mp";
     public const string PluginName = "XingyiStarry MP";
-    public const string PluginVersion = "0.11.3";
+    public const string PluginVersion = "0.11.4";
 
     private Harmony? harmony;
     private HostSession? host;
@@ -72,6 +72,7 @@ public sealed class XingyiStarryMpPlugin : BaseUnityPlugin
     private int plannerGeneration;
     private ulong? localAutoGuideRequest;
     private bool? localAutoGuideResult;
+    private readonly Dictionary<ulong, Action> modeCompletions = new Dictionary<ulong, Action>();
     private bool fastReconnectRunning;
     private bool fastReconnectCancelRequested;
     private int fastReconnectAttempt;
@@ -551,6 +552,7 @@ public sealed class XingyiStarryMpPlugin : BaseUnityPlugin
         {
             var loaded = loadingSnapshot;
             Logger.LogInfo($"Snapshot load generation {snapshotLoadGeneration} resumed on a new battle instance at frame {loaded.FrameId}.");
+            LocalUnitIntent.ApplySnapshotDefaults(GS_Battle.self);
             loadingSnapshot = null;
             snapshotPreviousBattle = null;
             GS_Battle.self.editor_enabled = false;
@@ -876,7 +878,7 @@ public sealed class XingyiStarryMpPlugin : BaseUnityPlugin
         else if (client is not null) _ = client.SetReadyAsync(!participant.Ready);
     }
 
-    internal void SubmitCommand(GameCommand command)
+    internal void SubmitCommand(GameCommand command, Action? completed = null)
     {
         if (!CommandRules.MayRequest(command.Kind)) { Status = "${notice_command_not_allowed}"; return; }
         if (InputGate.MultiplayerActive && !InputGate.MaySubmit)
@@ -884,7 +886,8 @@ public sealed class XingyiStarryMpPlugin : BaseUnityPlugin
             Status = "It is not your turn";
             return;
         }
-        SubmitCommandCore(command);
+        var requestId = SubmitCommandCore(command);
+        if (requestId.HasValue && completed is not null) modeCompletions.Add(requestId.Value, completed);
     }
 
     private ulong? SubmitCommandCore(GameCommand command)
@@ -926,7 +929,7 @@ public sealed class XingyiStarryMpPlugin : BaseUnityPlugin
         {
             return;
         }
-        CompleteLocalAutoGuideBatch(response.RequestId, false);
+        CompleteLocalRequest(response.RequestId, false);
         MultiplayerUnitStates.RejectAwaitingAuthority(pending.Command, pending.Token);
         var notice = "${ui_action_not_performed}" + response.Reason;
         Logger.LogWarning($"Command rejected source=remote request={response.RequestId} kind={pending.Command.Kind} round={GS_Battle.self?.turns ?? 0} target={pending.Command.TargetX},{pending.Command.TargetY} reason={response.Reason}");
@@ -1093,7 +1096,7 @@ public sealed class XingyiStarryMpPlugin : BaseUnityPlugin
                 var notice = "${ui_action_not_performed}" + validation;
                 if (!ShowBattleMessage(notice)) Status = notice;
             }
-            if (request.ClientId == host.LocalHostClientId) CompleteLocalAutoGuideBatch(request.RequestId, false);
+            if (request.ClientId == host.LocalHostClientId) CompleteLocalRequest(request.RequestId, false);
             operations.Complete(); return;
         }
         var operationId = Guid.NewGuid();
@@ -1110,7 +1113,7 @@ public sealed class XingyiStarryMpPlugin : BaseUnityPlugin
                 host.RefreshRuntimeSeats(GS_Battle.self.all_player.players);
                 Logger.LogDebug($"Authority operation end kind={request.Command.Kind} op={operationId:N} frame={endFrame.FrameId}");
                 operations.Complete();
-                if (request.ClientId == host.LocalHostClientId) CompleteLocalAutoGuideBatch(request.RequestId, true);
+                if (request.ClientId == host.LocalHostClientId) CompleteLocalRequest(request.RequestId, true);
                 if (FlushPendingMatchEnd()) return;
                 if (request.Command.Kind == CommandKind.EndTurn ||
                     request.Command.Kind == CommandKind.Surrender && request.Command.TargetX == GS_Battle.self.current_co_index)
@@ -1125,7 +1128,7 @@ public sealed class XingyiStarryMpPlugin : BaseUnityPlugin
                     BattleEventBus.self?.TriggerUnitBusyChanged(isBusy: false);
                 }
                 host.AppendAndBroadcast(AuthorityMessages.OperationFailed(ProtocolCodec.EncodeOperationFailed(new OperationFailedPayload { OperationId = operationId, Reason = ex.Message })));
-                if (request.ClientId == host.LocalHostClientId) CompleteLocalAutoGuideBatch(request.RequestId, false);
+                if (request.ClientId == host.LocalHostClientId) CompleteLocalRequest(request.RequestId, false);
                 operations.Complete();
             });
     }
@@ -1251,15 +1254,17 @@ public sealed class XingyiStarryMpPlugin : BaseUnityPlugin
         if (generation == plannerGeneration) { localAutoGuideRequest = null; localAutoGuideResult = null; }
     }
 
-    private void CompleteLocalAutoGuideBatch(ulong requestId, bool success)
+    private void CompleteLocalRequest(ulong requestId, bool success)
     {
         if (localAutoGuideRequest == requestId) localAutoGuideResult = success;
+        if (modeCompletions.Remove(requestId, out var completed) && success) completed();
     }
 
     private void CancelLocalAutoGuide()
     {
         plannerGeneration++; LocalAutoGuidePlanning = false;
         localAutoGuideRequest = null; localAutoGuideResult = null;
+        modeCompletions.Clear();
         if (GS_Battle.self is not null) GS_Battle.self.auto_guide_canceled = true;
     }
 
@@ -1400,7 +1405,7 @@ public sealed class XingyiStarryMpPlugin : BaseUnityPlugin
         if (client is not null)
             foreach (var frameId in replayFrameIds) client.MarkApplied(frameId);
         if (replayBegin is not null && replayBegin.SeatId == client?.Room?.Seats.Find(value => value.ClientId == client.ClientId)?.SeatId)
-            CompleteLocalAutoGuideBatch(replayBegin.RequestId, true);
+            CompleteLocalRequest(replayBegin.RequestId, true);
         ResetReplayState();
     }
 

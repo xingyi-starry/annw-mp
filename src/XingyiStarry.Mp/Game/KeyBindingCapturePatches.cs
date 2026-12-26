@@ -1,7 +1,5 @@
-using System.Collections.Generic;
 using ANNW;
 using HarmonyLib;
-using XingyiStarry.Mp.Protocol;
 
 namespace XingyiStarry.Mp.Game;
 
@@ -44,30 +42,17 @@ internal static class KeyBindingCommandCapturePatch
             return; // Native ProcUnitsStay and native selection undo are local.
         }
         if (action != InputAction.StandByAndNext && action != InputAction.ToggleStandby &&
-            action != InputAction.ToggleSleep && action != InputAction.SetUnitToStay) return;
+            action != InputAction.ToggleSleep) return;
 
         __result = false;
         if (!InputGate.MaySubmit) return;
-        var units = LocalCommandUnits.Filter(GS_Battle.self.selected_units, action == InputAction.SetUnitToStay);
-        if (units.Count == 0) { XingyiStarryMpPlugin.Instance?.NotifyNoEligibleUnits(); return; }
-        var ids = new long[units.Count];
-        for (var i = 0; i < units.Count; i++) ids[i] = units[i].unit_id;
-
-        var sleep = action == InputAction.ToggleSleep;
-        var uniform = true;
-        var current = sleep ? units[0].sleeping : units[0].skipping;
-        for (var i = 1; i < units.Count; i++)
-        {
-            var state = sleep ? units[i].sleeping : units[i].skipping;
-            if (state != current) { uniform = false; break; }
-        }
-        XingyiStarryMpPlugin.Instance?.SubmitCommand(new GameCommand
-        {
-            Kind = sleep ? CommandKind.ToggleSleep : CommandKind.ToggleStandby,
-            UnitIds = ids,
-            DesiredToggleState = uniform && !current
-        });
+        var units = LocalCommandUnits.Filter(GS_Battle.self.selected_units);
+        UnitModeCapture.Submit(units, action == InputAction.ToggleSleep ? UnitAIMode.SLEEP : UnitAIMode.IDLE,
+            action == InputAction.StandByAndNext ? new System.Action(SelectNextUnit) : null);
     }
+
+    private static void SelectNextUnit() =>
+        AccessTools.Method(typeof(GameAPI), "SelectNextUnit").Invoke(GameAPI.self, null);
 }
 
 [HarmonyPatch(typeof(InputKeybinding), nameof(InputKeybinding.IsActionKeyHeld))]

@@ -4,7 +4,7 @@
 
 A multiplayer plugin for Tactical Annihilation, built on BepInEx 5.
 
-The project is still in development and currently targets game version 1.0.12. The host and all clients must use the same plugin and game versions.
+The project is still in development and currently targets game version 1.0.13. The host and all clients must use the same plugin and game versions.
 
 ## Features
 
@@ -36,7 +36,7 @@ Requirements:
 
 - Windows PowerShell 5.1 or PowerShell 7;
 - .NET SDK 8;
-- A legally installed copy of Tactical Annihilation 1.0.12;
+- A legally installed copy of Tactical Annihilation 1.0.13;
 - Network access to NuGet, GitHub Packages, and GitHub Releases.
 
 Game assemblies are not part of this project and are not committed to the repository. Local development defaults to the game installation in the adjacent `..\Tactical Annihilation` directory. Pass `GameRoot` to use a different location.
@@ -56,7 +56,7 @@ dotnet .\tests\XingyiStarry.Mp.Tests\bin\Release\net8.0\XingyiStarry.Mp.Tests.dl
 
 ```powershell
 .\package.ps1 -Configuration Release `
-  -GameReferencesTag game-1.0.12 `
+  -GameReferencesTag game-1.0.13 `
   -OutputDirectory .\releases
 ```
 
@@ -69,7 +69,7 @@ After a game update, review and update `game-references.json`, then publish the 
 ```powershell
 .\tools\Publish-GameReferences.ps1 `
   -GameRoot 'D:\Games\Tactical Annihilation' `
-  -Tag game-1.0.12
+  -Tag game-1.0.13
 ```
 
 Publishing requires a GitHub token with `write:packages` permission. The reference package is used only for compilation and is not included in plugin release archives.
